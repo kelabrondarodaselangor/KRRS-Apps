@@ -1,0 +1,473 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global Safety Net: Default deny all unmatched paths
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- GLOBAL HARDENED HELPERS ---
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isBootstrapAdmin() {
+      return isSignedIn() &&
+             ('email_verified' in request.auth.token) &&
+             request.auth.token.email_verified == true &&
+             ('email' in request.auth.token) &&
+             request.auth.token.email == 'kelabrondarodaselangor@gmail.com';
+    }
+
+    // Only call in single-doc operations (get, create, update, delete), NEVER inside allow list
+    function hasUserDoc() {
+      return isSignedIn() &&
+             exists(/databases/$(database)/documents/users/$(request.auth.uid));
+    }
+
+    function getUserData() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+    }
+
+    function isActiveUser() {
+      return isBootstrapAdmin() || (hasUserDoc() && getUserData().activeStatus == true);
+    }
+
+    function getUserRole() {
+      return isBootstrapAdmin() ? 'ADMINISTRATOR' :
+             (hasUserDoc() && getUserData().activeStatus == true ? getUserData().role : 'NONE');
+    }
+
+    function isAdminRole() {
+      return isBootstrapAdmin() || getUserRole() == 'ADMINISTRATOR';
+    }
+
+    function canManageMembers() {
+      return isBootstrapAdmin() || getUserRole() in ['ADMINISTRATOR', 'CHAIRMAN', 'SECRETARY'];
+    }
+
+    function canViewFinances() {
+      return isBootstrapAdmin() || getUserRole() in ['ADMINISTRATOR', 'CHAIRMAN', 'TREASURER'];
+    }
+
+    function canManageFinances() {
+      return isBootstrapAdmin() || getUserRole() in ['ADMINISTRATOR', 'TREASURER'];
+    }
+
+    function canManageMeetings() {
+      return isBootstrapAdmin() || getUserRole() in ['ADMINISTRATOR', 'CHAIRMAN', 'SECRETARY'];
+    }
+
+    function canManageAttendance() {
+      return isBootstrapAdmin() || getUserRole() in ['ADMINISTRATOR', 'SECRETARY'];
+    }
+
+    function canManageAnnouncements() {
+      return isBootstrapAdmin() || getUserRole() in ['ADMINISTRATOR', 'CHAIRMAN', 'SECRETARY'];
+    }
+
+    function isValidAuthorizedUids(uids) {
+      return uids is list &&
+             uids.size() >= 1 &&
+             uids.size() <= 50 &&
+             uids[0] is string &&
+             uids[0].size() <= 128;
+    }
+
+    // --- SCHEMA VALIDATION HELPERS ---
+
+    function isValidUserProfile(data) {
+      return data.uid is string && data.uid.size() >= 1 && data.uid.size() <= 128 &&
+             data.email is string && data.email.size() >= 3 && data.email.size() <= 120 &&
+             data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80 &&
+             data.role in ['ADMINISTRATOR', 'CHAIRMAN', 'SECRETARY', 'TREASURER', 'COMMITTEE_MEMBER'] &&
+             data.activeStatus is bool &&
+             data.phoneNumber is string && data.phoneNumber.size() <= 30 &&
+             data.notificationsEnabled is bool &&
+             data.adminUids is list && data.adminUids.size() <= 25 &&
+             (data.adminUids.size() == 0 || data.adminUids[0] is string) &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidMember(data) {
+      return data.membershipNumber is string && data.membershipNumber.size() >= 2 && data.membershipNumber.size() <= 32 &&
+             data.fullName is string && data.fullName.size() >= 2 && data.fullName.size() <= 100 &&
+             data.icNumber is string && data.icNumber.size() >= 6 && data.icNumber.size() <= 25 &&
+             data.dateOfBirth is string && data.dateOfBirth.size() <= 20 &&
+             data.gender in ['MALE', 'FEMALE', 'OTHER'] &&
+             data.address is string && data.address.size() <= 250 &&
+             data.phoneNumber is string && data.phoneNumber.size() >= 6 && data.phoneNumber.size() <= 25 &&
+             data.email is string && data.email.size() <= 120 &&
+             data.membershipDate is string && data.membershipDate.size() >= 4 && data.membershipDate.size() <= 20 &&
+             data.status in ['ACTIVE', 'INACTIVE'] &&
+             data.position is string && data.position.size() >= 2 && data.position.size() <= 60 &&
+             (!('photoBase64' in data) || data.photoBase64 == null || (data.photoBase64 is string && data.photoBase64.size() <= 50000)) &&
+             data.createdByUid is string && data.createdByUid.size() >= 1 && data.createdByUid.size() <= 128 &&
+             isValidAuthorizedUids(data.authorizedUids) &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidTransaction(data) {
+      return data.transactionCode is string && data.transactionCode.size() >= 4 && data.transactionCode.size() <= 32 &&
+             data.transactionDate is string && data.transactionDate.size() >= 8 && data.transactionDate.size() <= 20 &&
+             data.monthKey is string && data.monthKey.size() == 7 &&
+             data.yearKey is string && data.yearKey.size() == 4 &&
+             data.transactionType in ['INCOME', 'EXPENSE', 'MEMBERSHIP_FEE'] &&
+             data.description is string && data.description.size() >= 2 && data.description.size() <= 200 &&
+             data.amount is number && data.amount > 0 && data.amount <= 10000000 &&
+             data.paymentMethod in ['CASH', 'BANK_TRANSFER', 'ONLINE_FPX', 'DUITNOW_QR', 'CHEQUE'] &&
+             data.recordedByName is string && data.recordedByName.size() >= 1 && data.recordedByName.size() <= 80 &&
+             data.recordedByUid is string && data.recordedByUid.size() >= 1 && data.recordedByUid.size() <= 128 &&
+             (!('memberId' in data) || data.memberId == null || (data.memberId is string && data.memberId.size() <= 128)) &&
+             data.remarks is string && data.remarks.size() <= 300 &&
+             isValidAuthorizedUids(data.authorizedUids) &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidMeeting(data) {
+      return data.meetingCode is string && data.meetingCode.size() >= 4 && data.meetingCode.size() <= 32 &&
+             data.title is string && data.title.size() >= 2 && data.title.size() <= 120 &&
+             data.meetingDate is string && data.meetingDate.size() >= 8 && data.meetingDate.size() <= 20 &&
+             data.meetingTime is string && data.meetingTime.size() >= 4 && data.meetingTime.size() <= 20 &&
+             data.venue is string && data.venue.size() >= 2 && data.venue.size() <= 150 &&
+             data.agendaSummary is string && data.agendaSummary.size() <= 500 &&
+             data.minutes is string && data.minutes.size() <= 5000 &&
+             data.status in ['SCHEDULED', 'ONGOING', 'COMPLETED', 'CANCELLED'] &&
+             data.createdByUid is string && data.createdByUid.size() >= 1 && data.createdByUid.size() <= 128 &&
+             isValidAuthorizedUids(data.authorizedUids) &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidAgenda(data) {
+      return data.meetingId is string && isValidId(data.meetingId) &&
+             data.orderIndex is int && data.orderIndex >= 0 && data.orderIndex <= 500 &&
+             data.title is string && data.title.size() >= 2 && data.title.size() <= 150 &&
+             data.presenter is string && data.presenter.size() <= 80 &&
+             data.notes is string && data.notes.size() <= 1000 &&
+             data.completedStatus is bool &&
+             data.createdByUid is string && data.createdByUid.size() >= 1 && data.createdByUid.size() <= 128 &&
+             isValidAuthorizedUids(data.authorizedUids) &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidAttendance(data) {
+      return data.meetingId is string && isValidId(data.meetingId) &&
+             data.meetingTitle is string && data.meetingTitle.size() >= 2 && data.meetingTitle.size() <= 120 &&
+             data.meetingDate is string && data.meetingDate.size() >= 8 && data.meetingDate.size() <= 20 &&
+             data.memberId is string && isValidId(data.memberId) &&
+             data.memberName is string && data.memberName.size() >= 2 && data.memberName.size() <= 100 &&
+             data.membershipNumber is string && data.membershipNumber.size() >= 2 && data.membershipNumber.size() <= 32 &&
+             data.status in ['PRESENT', 'ABSENT', 'EXCUSED'] &&
+             data.markedByUid is string && data.markedByUid.size() >= 1 && data.markedByUid.size() <= 128 &&
+             data.markedByName is string && data.markedByName.size() >= 1 && data.markedByName.size() <= 80 &&
+             isValidAuthorizedUids(data.authorizedUids) &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidAnnouncement(data) {
+      return data.title is string && data.title.size() >= 2 && data.title.size() <= 120 &&
+             data.message is string && data.message.size() >= 2 && data.message.size() <= 1000 &&
+             data.priority in ['NORMAL', 'IMPORTANT', 'URGENT'] &&
+             data.authorUid is string && data.authorUid.size() >= 1 && data.authorUid.size() <= 128 &&
+             data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 80 &&
+             isValidAuthorizedUids(data.authorizedUids) &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidActivityLog(data) {
+      return data.action is string && data.action.size() >= 2 && data.action.size() <= 80 &&
+             data.module in ['MEMBERS', 'FINANCE', 'MEETINGS', 'ATTENDANCE', 'USERS', 'ANNOUNCEMENTS', 'AUTH'] &&
+             data.description is string && data.description.size() >= 2 && data.description.size() <= 300 &&
+             data.actorUid is string && data.actorUid.size() >= 1 && data.actorUid.size() <= 128 &&
+             data.actorName is string && data.actorName.size() >= 1 && data.actorName.size() <= 80 &&
+             isValidAuthorizedUids(data.authorizedUids) &&
+             data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    // --- 1. USERS COLLECTION ---
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) &&
+                    (request.auth.uid == userId || isBootstrapAdmin() || isAdminRole());
+
+      allow list: if isSignedIn() &&
+                     (isBootstrapAdmin() ||
+                      resource.data.uid == request.auth.uid ||
+                      request.auth.uid in resource.data.adminUids);
+
+      allow create: if isSignedIn() &&
+                       isValidId(userId) &&
+                       request.auth.uid == userId &&
+                       incoming().uid == request.auth.uid &&
+                       incoming().keys().hasAll(['uid', 'email', 'displayName', 'role', 'activeStatus', 'phoneNumber', 'notificationsEnabled', 'adminUids', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['uid', 'email', 'displayName', 'role', 'activeStatus', 'phoneNumber', 'notificationsEnabled', 'adminUids', 'createdAt', 'updatedAt']) &&
+                       isValidUserProfile(incoming()) &&
+                       (isBootstrapAdmin() ? incoming().role == 'ADMINISTRATOR' : incoming().role == 'COMMITTEE_MEMBER') &&
+                       incoming().activeStatus == true;
+
+      allow update: if isSignedIn() &&
+                       isValidId(userId) &&
+                       isValidUserProfile(incoming()) &&
+                       incoming().uid == existing().uid &&
+                       incoming().email == existing().email &&
+                       incoming().createdAt == existing().createdAt &&
+                       (
+                         (request.auth.uid == userId &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'phoneNumber', 'notificationsEnabled', 'updatedAt'])) ||
+                         ((isBootstrapAdmin() || isAdminRole()) &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'phoneNumber', 'notificationsEnabled', 'role', 'activeStatus', 'adminUids', 'updatedAt']))
+                       );
+
+      allow delete: if isSignedIn() &&
+                       isValidId(userId) &&
+                       (isBootstrapAdmin() || isAdminRole()) &&
+                       userId != request.auth.uid;
+    }
+
+    // --- 2. MEMBERS COLLECTION ---
+    match /members/{memberId} {
+      allow get: if isSignedIn() && isValidId(memberId) && isActiveUser() &&
+                    (isBootstrapAdmin() || request.auth.uid in existing().authorizedUids);
+
+      allow list: if isSignedIn() &&
+                     (isBootstrapAdmin() ||
+                      request.auth.uid in resource.data.authorizedUids ||
+                      resource.data.createdByUid == request.auth.uid);
+
+      allow create: if isSignedIn() &&
+                       isValidId(memberId) &&
+                       isValidMember(incoming()) &&
+                       incoming().createdByUid == request.auth.uid &&
+                       request.auth.uid in incoming().authorizedUids &&
+                       incoming().keys().hasAll(['membershipNumber', 'fullName', 'icNumber', 'dateOfBirth', 'gender', 'address', 'phoneNumber', 'email', 'membershipDate', 'status', 'position', 'createdByUid', 'authorizedUids', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['membershipNumber', 'fullName', 'icNumber', 'dateOfBirth', 'gender', 'address', 'phoneNumber', 'email', 'membershipDate', 'status', 'position', 'photoBase64', 'createdByUid', 'authorizedUids', 'createdAt', 'updatedAt']) &&
+                       canManageMembers();
+
+      allow update: if isSignedIn() &&
+                       isValidId(memberId) &&
+                       isValidMember(incoming()) &&
+                       canManageMembers() &&
+                       (isBootstrapAdmin() || request.auth.uid in existing().authorizedUids) &&
+                       incoming().createdByUid == existing().createdByUid &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['membershipNumber', 'fullName', 'icNumber', 'dateOfBirth', 'gender', 'address', 'phoneNumber', 'email', 'membershipDate', 'status', 'position', 'photoBase64', 'authorizedUids', 'updatedAt']);
+
+      allow delete: if isSignedIn() && isValidId(memberId) &&
+                       canManageMembers() &&
+                       (isBootstrapAdmin() || request.auth.uid in existing().authorizedUids);
+    }
+
+    // --- 3. FINANCIAL TRANSACTIONS COLLECTION ---
+    match /financialTransactions/{transactionId} {
+      allow get: if isSignedIn() && isValidId(transactionId) &&
+                    canViewFinances() &&
+                    (isBootstrapAdmin() || request.auth.uid in existing().authorizedUids);
+
+      allow list: if isSignedIn() &&
+                     (isBootstrapAdmin() ||
+                      request.auth.uid in resource.data.authorizedUids ||
+                      resource.data.recordedByUid == request.auth.uid);
+
+      allow create: if isSignedIn() &&
+                       isValidId(transactionId) &&
+                       isValidTransaction(incoming()) &&
+                       incoming().recordedByUid == request.auth.uid &&
+                       request.auth.uid in incoming().authorizedUids &&
+                       incoming().keys().hasAll(['transactionCode', 'transactionDate', 'monthKey', 'yearKey', 'transactionType', 'description', 'amount', 'paymentMethod', 'recordedByName', 'recordedByUid', 'remarks', 'authorizedUids', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['transactionCode', 'transactionDate', 'monthKey', 'yearKey', 'transactionType', 'description', 'amount', 'paymentMethod', 'recordedByName', 'recordedByUid', 'memberId', 'remarks', 'authorizedUids', 'createdAt', 'updatedAt']) &&
+                       canManageFinances();
+
+      allow update: if isSignedIn() &&
+                       isValidId(transactionId) &&
+                       isValidTransaction(incoming()) &&
+                       canManageFinances() &&
+                       (isBootstrapAdmin() || request.auth.uid in existing().authorizedUids) &&
+                       incoming().recordedByUid == existing().recordedByUid &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['transactionDate', 'monthKey', 'yearKey', 'transactionType', 'description', 'amount', 'paymentMethod', 'memberId', 'remarks', 'authorizedUids', 'updatedAt']);
+
+      allow delete: if isSignedIn() && isValidId(transactionId) &&
+                       canManageFinances() &&
+                       (isBootstrapAdmin() || request.auth.uid in existing().authorizedUids);
+    }
+
+    // --- 4. MEETINGS COLLECTION ---
+    match /meetings/{meetingId} {
+      allow get: if isSignedIn() && isValidId(meetingId) && isActiveUser() &&
+                    (isBootstrapAdmin() || request.auth.uid in existing().authorizedUids);
+
+      allow list: if isSignedIn() &&
+                     (isBootstrapAdmin() ||
+                      request.auth.uid in resource.data.authorizedUids ||
+                      resource.data.createdByUid == request.auth.uid);
+
+      allow create: if isSignedIn() &&
+                       isValidId(meetingId) &&
+                       isValidMeeting(incoming()) &&
+                       incoming().createdByUid == request.auth.uid &&
+                       request.auth.uid in incoming().authorizedUids &&
+                       incoming().keys().hasAll(['meetingCode', 'title', 'meetingDate', 'meetingTime', 'venue', 'agendaSummary', 'minutes', 'status', 'createdByUid', 'authorizedUids', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['meetingCode', 'title', 'meetingDate', 'meetingTime', 'venue', 'agendaSummary', 'minutes', 'status', 'createdByUid', 'authorizedUids', 'createdAt', 'updatedAt']) &&
+                       canManageMeetings();
+
+      allow update: if isSignedIn() &&
+                       isValidId(meetingId) &&
+                       isValidMeeting(incoming()) &&
+                       canManageMeetings() &&
+                       (isBootstrapAdmin() || request.auth.uid in existing().authorizedUids) &&
+                       incoming().createdByUid == existing().createdByUid &&
+                       incoming().createdAt == existing().createdAt &&
+                       (existing().status != 'CANCELLED' || isAdminRole()) &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['title', 'meetingDate', 'meetingTime', 'venue', 'agendaSummary', 'minutes', 'status', 'authorizedUids', 'updatedAt']);
+
+      allow delete: if isSignedIn() && isValidId(meetingId) &&
+                       canManageMeetings() &&
+                       (isBootstrapAdmin() || request.auth.uid in existing().authorizedUids);
+    }
+
+    // --- 5. MEETING AGENDAS COLLECTION ---
+    match /meetingAgendas/{agendaId} {
+      allow get: if isSignedIn() && isValidId(agendaId) && isActiveUser() &&
+                    (isBootstrapAdmin() || request.auth.uid in existing().authorizedUids);
+
+      allow list: if isSignedIn() &&
+                     (isBootstrapAdmin() ||
+                      request.auth.uid in resource.data.authorizedUids ||
+                      resource.data.createdByUid == request.auth.uid);
+
+      allow create: if isSignedIn() &&
+                       isValidId(agendaId) &&
+                       isValidAgenda(incoming()) &&
+                       incoming().createdByUid == request.auth.uid &&
+                       request.auth.uid in incoming().authorizedUids &&
+                       incoming().keys().hasAll(['meetingId', 'orderIndex', 'title', 'presenter', 'notes', 'completedStatus', 'createdByUid', 'authorizedUids', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['meetingId', 'orderIndex', 'title', 'presenter', 'notes', 'completedStatus', 'createdByUid', 'authorizedUids', 'createdAt', 'updatedAt']) &&
+                       canManageMeetings() &&
+                       exists(/databases/$(database)/documents/meetings/$(incoming().meetingId));
+
+      allow update: if isSignedIn() &&
+                       isValidId(agendaId) &&
+                       isValidAgenda(incoming()) &&
+                       canManageMeetings() &&
+                       (isBootstrapAdmin() || request.auth.uid in existing().authorizedUids) &&
+                       incoming().meetingId == existing().meetingId &&
+                       incoming().createdByUid == existing().createdByUid &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['orderIndex', 'title', 'presenter', 'notes', 'completedStatus', 'authorizedUids', 'updatedAt']);
+
+      allow delete: if isSignedIn() && isValidId(agendaId) &&
+                       canManageMeetings() &&
+                       (isBootstrapAdmin() || request.auth.uid in existing().authorizedUids);
+    }
+
+    // --- 6. ATTENDANCE COLLECTION (Composite Key: meetingId_memberId) ---
+    match /attendance/{attendanceId} {
+      allow get: if isSignedIn() && isValidId(attendanceId) && isActiveUser() &&
+                    (isBootstrapAdmin() || request.auth.uid in existing().authorizedUids);
+
+      allow list: if isSignedIn() &&
+                     (isBootstrapAdmin() ||
+                      request.auth.uid in resource.data.authorizedUids ||
+                      resource.data.markedByUid == request.auth.uid);
+
+      allow create: if isSignedIn() &&
+                       isValidId(attendanceId) &&
+                       isValidAttendance(incoming()) &&
+                       attendanceId == incoming().meetingId + '_' + incoming().memberId &&
+                       incoming().markedByUid == request.auth.uid &&
+                       request.auth.uid in incoming().authorizedUids &&
+                       incoming().keys().hasAll(['meetingId', 'meetingTitle', 'meetingDate', 'memberId', 'memberName', 'membershipNumber', 'status', 'markedByUid', 'markedByName', 'authorizedUids', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['meetingId', 'meetingTitle', 'meetingDate', 'memberId', 'memberName', 'membershipNumber', 'status', 'markedByUid', 'markedByName', 'authorizedUids', 'createdAt', 'updatedAt']) &&
+                       canManageAttendance() &&
+                       exists(/databases/$(database)/documents/meetings/$(incoming().meetingId)) &&
+                       exists(/databases/$(database)/documents/members/$(incoming().memberId));
+
+      allow update: if isSignedIn() &&
+                       isValidId(attendanceId) &&
+                       isValidAttendance(incoming()) &&
+                       canManageAttendance() &&
+                       (isBootstrapAdmin() || request.auth.uid in existing().authorizedUids) &&
+                       incoming().meetingId == existing().meetingId &&
+                       incoming().memberId == existing().memberId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['status', 'markedByUid', 'markedByName', 'authorizedUids', 'updatedAt']);
+
+      allow delete: if isSignedIn() && isValidId(attendanceId) &&
+                       canManageAttendance() &&
+                       (isBootstrapAdmin() || request.auth.uid in existing().authorizedUids);
+    }
+
+    // --- 7. ANNOUNCEMENTS COLLECTION ---
+    match /announcements/{announcementId} {
+      allow get: if isSignedIn() && isValidId(announcementId) && isActiveUser() &&
+                    (isBootstrapAdmin() || request.auth.uid in existing().authorizedUids);
+
+      allow list: if isSignedIn() &&
+                     (isBootstrapAdmin() ||
+                      request.auth.uid in resource.data.authorizedUids ||
+                      resource.data.authorUid == request.auth.uid);
+
+      allow create: if isSignedIn() &&
+                       isValidId(announcementId) &&
+                       isValidAnnouncement(incoming()) &&
+                       incoming().authorUid == request.auth.uid &&
+                       request.auth.uid in incoming().authorizedUids &&
+                       incoming().keys().hasAll(['title', 'message', 'priority', 'authorUid', 'authorName', 'authorizedUids', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['title', 'message', 'priority', 'authorUid', 'authorName', 'authorizedUids', 'createdAt', 'updatedAt']) &&
+                       canManageAnnouncements();
+
+      allow update: if isSignedIn() &&
+                       isValidId(announcementId) &&
+                       isValidAnnouncement(incoming()) &&
+                       canManageAnnouncements() &&
+                       (isBootstrapAdmin() || request.auth.uid in existing().authorizedUids) &&
+                       incoming().authorUid == existing().authorUid &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['title', 'message', 'priority', 'authorizedUids', 'updatedAt']);
+
+      allow delete: if isSignedIn() && isValidId(announcementId) &&
+                       canManageAnnouncements() &&
+                       (isBootstrapAdmin() || request.auth.uid in existing().authorizedUids);
+    }
+
+    // --- 8. ACTIVITY LOGS COLLECTION (Append-only) ---
+    match /activityLogs/{logId} {
+      allow get: if isSignedIn() && isValidId(logId) && isActiveUser() &&
+                    (isBootstrapAdmin() || request.auth.uid in existing().authorizedUids);
+
+      allow list: if isSignedIn() &&
+                     (isBootstrapAdmin() ||
+                      request.auth.uid in resource.data.authorizedUids ||
+                      resource.data.actorUid == request.auth.uid);
+
+      allow create: if isSignedIn() &&
+                       isValidId(logId) &&
+                       isValidActivityLog(incoming()) &&
+                       incoming().actorUid == request.auth.uid &&
+                       request.auth.uid in incoming().authorizedUids &&
+                       incoming().keys().hasAll(['action', 'module', 'description', 'actorUid', 'actorName', 'authorizedUids', 'createdAt']) &&
+                       incoming().keys().hasOnly(['action', 'module', 'description', 'actorUid', 'actorName', 'authorizedUids', 'createdAt']) &&
+                       isActiveUser();
+
+      allow update, delete: if false;
+    }
+  }
+}

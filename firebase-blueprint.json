@@ -1,0 +1,196 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated KRRS system user profile with role-based access control.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "description": "Firebase Auth UID matching the document ID." },
+        "email": { "type": "string", "description": "Verified Google account email address." },
+        "displayName": { "type": "string", "description": "User full display name." },
+        "role": {
+          "type": "string",
+          "enum": ["ADMINISTRATOR", "CHAIRMAN", "SECRETARY", "TREASURER", "COMMITTEE_MEMBER"],
+          "description": "Assigned KRRS RBAC role."
+        },
+        "activeStatus": { "type": "boolean", "description": "Whether the user account is active." },
+        "phoneNumber": { "type": "string", "description": "Optional phone number." },
+        "notificationsEnabled": { "type": "boolean", "description": "Notification toggle state." },
+        "adminUids": { "type": "array", "description": "Bounded list of administrator UIDs permitted to list user accounts." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()." }
+      },
+      "required": ["uid", "email", "displayName", "role", "activeStatus", "phoneNumber", "notificationsEnabled", "adminUids", "createdAt", "updatedAt"]
+    },
+    "ClubMember": {
+      "title": "ClubMember",
+      "description": "Registered Kelab Ronda Roda Selangor (KRRS) club member record.",
+      "type": "object",
+      "properties": {
+        "membershipNumber": { "type": "string", "description": "Unique KRRS membership number." },
+        "fullName": { "type": "string", "description": "Member full legal name." },
+        "icNumber": { "type": "string", "description": "Malaysian NRIC / IC number." },
+        "dateOfBirth": { "type": "string", "description": "Date of birth (yyyy-MM-dd)." },
+        "gender": { "type": "string", "enum": ["MALE", "FEMALE", "OTHER"] },
+        "address": { "type": "string", "description": "Residential mailing address." },
+        "phoneNumber": { "type": "string", "description": "Contact telephone number." },
+        "email": { "type": "string", "description": "Member email address." },
+        "membershipDate": { "type": "string", "description": "Date joined KRRS (yyyy-MM-dd)." },
+        "status": { "type": "string", "enum": ["ACTIVE", "INACTIVE"] },
+        "position": { "type": "string", "description": "Club position or committee designation." },
+        "photoBase64": { "type": "string", "description": "Optional compressed profile photograph thumbnail." },
+        "createdByUid": { "type": "string", "description": "UID of officer who created the record." },
+        "authorizedUids": { "type": "array", "description": "Bounded list of authorized club officer UIDs." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()." }
+      },
+      "required": ["membershipNumber", "fullName", "icNumber", "dateOfBirth", "gender", "address", "phoneNumber", "email", "membershipDate", "status", "position", "createdByUid", "authorizedUids", "createdAt", "updatedAt"]
+    },
+    "FinancialTransaction": {
+      "title": "FinancialTransaction",
+      "description": "KRRS income, expense, or membership fee ledger transaction.",
+      "type": "object",
+      "properties": {
+        "transactionCode": { "type": "string", "description": "Readable transaction reference code." },
+        "transactionDate": { "type": "string", "description": "Transaction date (yyyy-MM-dd)." },
+        "monthKey": { "type": "string", "description": "Month key (yyyy-MM) for monthly reporting." },
+        "yearKey": { "type": "string", "description": "Year key (yyyy) for annual reporting." },
+        "transactionType": { "type": "string", "enum": ["INCOME", "EXPENSE", "MEMBERSHIP_FEE"] },
+        "description": { "type": "string", "description": "Transaction description." },
+        "amount": { "type": "number", "description": "Transaction amount in MYR (RM)." },
+        "paymentMethod": { "type": "string", "enum": ["CASH", "BANK_TRANSFER", "ONLINE_FPX", "DUITNOW_QR", "CHEQUE"] },
+        "recordedByName": { "type": "string", "description": "Display name of officer recording transaction." },
+        "recordedByUid": { "type": "string", "description": "UID of officer recording transaction." },
+        "memberId": { "type": "string", "description": "Optional linked member ID for membership fee." },
+        "remarks": { "type": "string", "description": "Additional remarks or voucher reference." },
+        "authorizedUids": { "type": "array", "description": "Bounded list of authorized club officer UIDs." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()." }
+      },
+      "required": ["transactionCode", "transactionDate", "monthKey", "yearKey", "transactionType", "description", "amount", "paymentMethod", "recordedByName", "recordedByUid", "remarks", "authorizedUids", "createdAt", "updatedAt"]
+    },
+    "ClubMeeting": {
+      "title": "ClubMeeting",
+      "description": "KRRS scheduled or completed club meeting with minutes.",
+      "type": "object",
+      "properties": {
+        "meetingCode": { "type": "string", "description": "Readable meeting code." },
+        "title": { "type": "string", "description": "Meeting title." },
+        "meetingDate": { "type": "string", "description": "Meeting date (yyyy-MM-dd)." },
+        "meetingTime": { "type": "string", "description": "Meeting time (HH:mm)." },
+        "venue": { "type": "string", "description": "Meeting venue or online link." },
+        "agendaSummary": { "type": "string", "description": "Brief overview of meeting agenda." },
+        "minutes": { "type": "string", "description": "Recorded meeting minutes." },
+        "status": { "type": "string", "enum": ["SCHEDULED", "ONGOING", "COMPLETED", "CANCELLED"] },
+        "createdByUid": { "type": "string", "description": "UID of creator." },
+        "authorizedUids": { "type": "array", "description": "Bounded list of authorized club officer UIDs." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()." }
+      },
+      "required": ["meetingCode", "title", "meetingDate", "meetingTime", "venue", "agendaSummary", "minutes", "status", "createdByUid", "authorizedUids", "createdAt", "updatedAt"]
+    },
+    "MeetingAgenda": {
+      "title": "MeetingAgenda",
+      "description": "Structured agenda item linked to a specific club meeting.",
+      "type": "object",
+      "properties": {
+        "meetingId": { "type": "string", "description": "Parent meeting document ID." },
+        "orderIndex": { "type": "integer", "description": "Sort order index." },
+        "title": { "type": "string", "description": "Agenda item title." },
+        "presenter": { "type": "string", "description": "Presenter or person-in-charge." },
+        "notes": { "type": "string", "description": "Discussion notes." },
+        "completedStatus": { "type": "boolean", "description": "Whether agenda item was discussed." },
+        "createdByUid": { "type": "string", "description": "UID of creator." },
+        "authorizedUids": { "type": "array", "description": "Bounded list of authorized club officer UIDs." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()." }
+      },
+      "required": ["meetingId", "orderIndex", "title", "presenter", "notes", "completedStatus", "createdByUid", "authorizedUids", "createdAt", "updatedAt"]
+    },
+    "AttendanceRecord": {
+      "title": "AttendanceRecord",
+      "description": "Attendance entry linking a meeting and member using composite key meetingId_memberId.",
+      "type": "object",
+      "properties": {
+        "meetingId": { "type": "string", "description": "Parent meeting document ID." },
+        "meetingTitle": { "type": "string", "description": "Denormalized meeting title." },
+        "meetingDate": { "type": "string", "description": "Denormalized meeting date." },
+        "memberId": { "type": "string", "description": "Member document ID." },
+        "memberName": { "type": "string", "description": "Denormalized member full name." },
+        "membershipNumber": { "type": "string", "description": "Denormalized membership number." },
+        "status": { "type": "string", "enum": ["PRESENT", "ABSENT", "EXCUSED"] },
+        "markedByUid": { "type": "string", "description": "UID of officer marking attendance." },
+        "markedByName": { "type": "string", "description": "Name of officer marking attendance." },
+        "authorizedUids": { "type": "array", "description": "Bounded list of authorized club officer UIDs." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()." }
+      },
+      "required": ["meetingId", "meetingTitle", "meetingDate", "memberId", "memberName", "membershipNumber", "status", "markedByUid", "markedByName", "authorizedUids", "createdAt", "updatedAt"]
+    },
+    "Announcement": {
+      "title": "Announcement",
+      "description": "Official KRRS club announcement.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "description": "Announcement headline." },
+        "message": { "type": "string", "description": "Announcement body text." },
+        "priority": { "type": "string", "enum": ["NORMAL", "IMPORTANT", "URGENT"] },
+        "authorUid": { "type": "string", "description": "Author UID." },
+        "authorName": { "type": "string", "description": "Author display name." },
+        "authorizedUids": { "type": "array", "description": "Bounded list of authorized club officer UIDs." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()." }
+      },
+      "required": ["title", "message", "priority", "authorUid", "authorName", "authorizedUids", "createdAt", "updatedAt"]
+    },
+    "ActivityLog": {
+      "title": "ActivityLog",
+      "description": "Immutable audit log of club administrative actions.",
+      "type": "object",
+      "properties": {
+        "action": { "type": "string", "description": "Short action label." },
+        "module": { "type": "string", "enum": ["MEMBERS", "FINANCE", "MEETINGS", "ATTENDANCE", "USERS", "ANNOUNCEMENTS", "AUTH"] },
+        "description": { "type": "string", "description": "Human-readable audit summary." },
+        "actorUid": { "type": "string", "description": "UID of actor." },
+        "actorName": { "type": "string", "description": "Name of actor." },
+        "authorizedUids": { "type": "array", "description": "Bounded list of authorized club officer UIDs." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()." }
+      },
+      "required": ["action", "module", "description", "actorUid", "actorName", "authorizedUids", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "System user profiles and RBAC role assignments."
+    },
+    "/members/{memberId}": {
+      "schema": { "$ref": "#/entities/ClubMember" },
+      "description": "Club member directory records."
+    },
+    "/financialTransactions/{transactionId}": {
+      "schema": { "$ref": "#/entities/FinancialTransaction" },
+      "description": "Financial ledger transactions."
+    },
+    "/meetings/{meetingId}": {
+      "schema": { "$ref": "#/entities/ClubMeeting" },
+      "description": "Scheduled and historical club meetings."
+    },
+    "/meetingAgendas/{agendaId}": {
+      "schema": { "$ref": "#/entities/MeetingAgenda" },
+      "description": "Agenda items linked to meetings."
+    },
+    "/attendance/{attendanceId}": {
+      "schema": { "$ref": "#/entities/AttendanceRecord" },
+      "description": "Attendance records keyed by meetingId_memberId."
+    },
+    "/announcements/{announcementId}": {
+      "schema": { "$ref": "#/entities/Announcement" },
+      "description": "Club announcements feed."
+    },
+    "/activityLogs/{logId}": {
+      "schema": { "$ref": "#/entities/ActivityLog" },
+      "description": "Immutable administrative activity audit trail."
+    }
+  }
+}

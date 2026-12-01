@@ -1,0 +1,6 @@
+{
+  "name": "KRRS Manager",
+  "description": "Membership, finance, meeting, attendance, and administration management system for Kelab Ronda Roda Selangor (KRRS).",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
